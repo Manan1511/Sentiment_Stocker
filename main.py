@@ -115,7 +115,9 @@ if "FINNHUB_API_KEY" in st.secrets:
     FINNHUB_API_KEY = st.secrets["FINNHUB_API_KEY"]
 else:
     # Fallback for local testing if you don't have secrets.toml set up
-    FINNHUB_API_KEY = "d4ps1npr01qjpnb18tdgd4ps1npr01qjpnb18te0" 
+    FINNHUB_API_KEY = None # Placeholder; app should not proceed without a key
+    st.error("FINNHUB_API_KEY not found in st.secrets. Please set it securely.")
+    st.stop()
 
 finnhub_client = finnhub.Client(api_key=FINNHUB_API_KEY)
 # --- 2. DATA CONSTANTS ---
@@ -355,8 +357,9 @@ def fetch_news_data(query, limit=15, allow_fallback=True):
              # Extract ticker from query (e.g., "AAPL reddit" -> "AAPL")
             search_term = query.replace("reddit", "").strip()
             # Simple reddit search scrape (old reddit is easier to parse)
-            url = f"https://old.reddit.com/search?q={search_term}&sort=new"
-            headers = {'User-Agent': 'Mozilla/5.0'}
+            url = "https://old.reddit.com/search"
+            params = {'q': search_term, 'sort': 'new'}
+            r = requests.get(url, headers=headers, params=params, timeout=5)
             r = requests.get(url, headers=headers, timeout=5)
             if r.status_code == 200:
                 soup = BeautifulSoup(r.text, 'html.parser')
@@ -466,12 +469,26 @@ def render_news_card(title, link, source, score, date):
         tier_badge = '<span style="color:#FF9100;">⚠️ Unverified</span>'
 
     st.markdown(f"""
+    import html
+
+    # Escape potentially malicious content
+    escaped_title = html.escape(title)
+    escaped_source = html.escape(source)
+    escaped_date = html.escape(date)
+
+    # Basic URL validation for link
+    safe_link = link if link and (link.startswith('http://') or link.startswith('https://')) else '#'
+
+    st.markdown(f"""
     <div class="news-card" style="border-left: 4px solid {color};">
-        <a href="{link}" target="_blank" rel="noreferrer noopener" class="news-link">
-            {title}
+        <a href="{safe_link}" target="_blank" rel="noreferrer noopener" class="news-link">
+            {escaped_title}
         </a>
         <div class="news-meta">
-            <span>{source} • {tier_badge} • {date}</span> • <span style="color:{color}; font-weight:bold;">Score: {score:.2f}</span>
+            <span>{escaped_source} • {tier_badge} • {escaped_date}</span> • <span style="color:{color}; font-weight:bold;">Score: {score:.2f}</span>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
         </div>
     </div>
     """, unsafe_allow_html=True)
